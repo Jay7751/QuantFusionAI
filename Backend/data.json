@@ -1,0 +1,88 @@
+{
+    "users": [
+        {
+            "id": "11464ecf-994a-4238-95e8-e8f9446b1362",
+            "name": "Test User",
+            "email": "testuser@example.com",
+            "password_hash": "deabd2089319b52ba426d51175d412f09cf6984e199ce801fdb76d99ada9f9ac",
+            "salt": "c28d87fd3bb68746dac2c605113e4416",
+            "created_at": 1767606068,
+            "portfolio": {
+                "cash": 93687.59999999998,
+                "positions": {
+                    "RELIANCE.NS": {
+                        "quantity": 4.0,
+                        "avgPrice": 1578.1
+                    }
+                }
+            },
+            "trades": [
+                {
+                    "id": "87ee7535-c7e9-48aa-a762-58d341e3058a",
+                    "symbol": "RELIANCE.NS",
+                    "type": "buy",
+                    "quantity": 1.0,
+                    "price": 1578.1,
+                    "total": 1578.1,
+                    "timestamp": "2026-01-05T18:26:30.779922"
+                },
+                {
+                    "id": "f165e577-5dc6-4cfa-a3fe-ef61123c32de",
+                    "symbol": "RELIANCE.NS",
+                    "type": "buy",
+                    "quantity": 1.0,
+                    "price": 1578.1,
+                    "total": 1578.1,
+                    "timestamp": "2026-01-05T18:26:20.707564"
+                },
+                {
+                    "id": "49e3527f-4d4f-4d1d-9b03-9abbe03cd8d3",
+                    "symbol": "RELIANCE.NS",
+                    "type": "buy",
+                    "quantity": 1.0,
+                    "price": 1578.1,
+                    "total": 1578.1,
+                    "timestamp": "2026-01-05T18:26:15.348083"
+                },
+                {
+                    "id": "15b4aa51-f5e5-4eed-845f-1a4f478c2b42",
+                    "symbol": "RELIANCE.NS",
+                    "type": "buy",
+                    "quantity": 1.0,
+                    "price": 1578.1,
+                    "total": 1578.1,
+                    "timestamp": "2026-01-05T18:26:13.439163"
+                }
+            ]
+        },
+        {
+            "id": "5c8a375e-f6f3-4d51-bed3-6c118d5e38af",
+            "name": "JWT User",
+            "email": "jwtuser@example.com",
+            "password_hash": "ee02d36a54cae0f88aa2296c83d717681361c04d39cc174583678086f2291cda",
+            "salt": "1222e0e2236241c2447f00a50b004661",
+            "created_at": 1767606241
+        },
+        {
+            "id": "dc67ce9c-8009-44e3-bb81-fa55ab150d3c",
+            "name": "K VAISHNAVI",
+            "email": "22b81a6762@cvr.ac.in",
+            "password_hash": "17888eab0d655c2ff1d7110fe909340979f715aa965a24a31941a66c825321fe",
+            "salt": "fb0b809fa5f68c3a073cbe81054436b1",
+            "created_at": 1767609391,
+            "watchlist": [
+                "RELIANCE",
+                "TCS.NS"
+            ]
+        },
+        {
+            "id": "a726d3e8-906d-43ac-a941-1668e2813819",
+            "name": "Watchlist User",
+            "email": "watchlistuser@example.com",
+            "password_hash": "ceda5509a07d86c0d30fb881bab9f974ca047db93c3e8783486846f047a9ce58",
+            "salt": "546666b44b33ae76a44747a8b6357506",
+            "created_at": 1767609845,
+            "watchlist": []
+        }
+    ]
+}
