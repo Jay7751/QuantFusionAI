@@ -8,15 +8,51 @@
             "salt": "c28d87fd3bb68746dac2c605113e4416",
             "created_at": 1767606068,
             "portfolio": {
-                "cash": 93687.59999999998,
+                "cash": 90531.4,
                 "positions": {
                     "RELIANCE.NS": {
-                        "quantity": 4.0,
-                        "avgPrice": 1578.1
+                        "quantity": 6.0,
+                        "avgPrice": 1578.0999999999997
                     }
                 }
             },
             "trades": [
+                {
+                    "id": "85d2b688-fd86-436c-a640-3e5898c82ccd",
+                    "symbol": "RELIANCE.NS",
+                    "type": "buy",
+                    "quantity": 2.0,
+                    "price": 1578.1,
+                    "total": 3156.2,
+                    "timestamp": "2026-01-05T21:32:28.858029"
+                },
+                {
+                    "id": "1738386a-98e1-4e9f-a60b-7aed56a1ba1d",
+                    "symbol": "RELIANCE.NS",
+                    "type": "buy",
+                    "quantity": 2.0,
+                    "price": 1578.1,
+                    "total": 3156.2,
+                    "timestamp": "2026-01-05T21:32:27.750981"
+                },
+                {
+                    "id": "33046457-645b-4297-9def-c2e019836466",
+                    "symbol": "RELIANCE.NS",
+                    "type": "sell",
+                    "quantity": 1.0,
+                    "price": 1578.1,
+                    "total": 1578.1,
+                    "timestamp": "2026-01-05T21:24:50.738887"
+                },
+                {
+                    "id": "29be16eb-02cd-4e1e-8540-08556a2cc51f",
+                    "symbol": "RELIANCE.NS",
+                    "type": "sell",
+                    "quantity": 1.0,
+                    "price": 1578.1,
+                    "total": 1578.1,
+                    "timestamp": "2026-01-05T21:24:47.909955"
+                },
                 {
                     "id": "87ee7535-c7e9-48aa-a762-58d341e3058a",
                     "symbol": "RELIANCE.NS",

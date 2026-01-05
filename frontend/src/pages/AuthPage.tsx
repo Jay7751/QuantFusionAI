@@ -162,11 +162,12 @@ const AuthPage: React.FC = () => {
         >
           <div>
             <h2 className="text-4xl font-bold text-foreground leading-tight">
-              Institutional-Grade
+              QuantFusion AI Multi-Model Stock
+
+
               <br />
-              <span className="text-primary text-glow-primary">AI Analytics</span>
-              <br />
-              for Retail Traders
+             
+             Forecasting & Investment Insights
             </h2>
             <p className="mt-4 text-lg text-muted-foreground max-w-md">
               Harness the power of multi-model machine learning for smarter trading decisions in the Indian stock market.

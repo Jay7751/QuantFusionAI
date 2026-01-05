@@ -576,18 +576,130 @@ def get_risk(symbol):
     except Exception as e:
         logger.error(f"Error getting risk: {e}")
         return jsonify({'error': str(e)}), 500
+@app.route('/api/trading/portfolio', methods=['GET'])
+def get_trading_portfolio():
+    try:
+        # Auth check
+        auth_header = request.headers.get('Authorization', '')
+        user_id = None
+        if auth_header.startswith('Bearer '):
+            token = auth_header.split(' ', 1)[1]
+            user_data = _verify_jwt(token)
+            if user_data:
+                user_id = user_data['sub']
+
+        db = _read_db()
+        users = db.get('users', [])
+        
+        if user_id:
+            user = next((u for u in users if u.get('id') == user_id), None)
+        else:
+            # Fallback to first user for demo if no auth
+            user = users[0] if users else None
+
+        if not user:
+            return jsonify({'error': 'User not found'}), 404
+
+        portfolio = user.get('portfolio', {'cash': 1000000, 'positions': {}})
+        positions = portfolio.get('positions', {})
+        cash = portfolio.get('cash', 1000000)
+
+        total_value = cash
+        todays_pnl = 0
+        active_signals = 0
+        risk_score = "Low"
+        
+        # Calculate portfolio metrics
+        symbols = list(positions.keys())
+        if symbols:
+            # Fetch data for all symbols
+            # We can use analyzer_service to get current data
+            for symbol, pos in positions.items():
+                qty = pos['quantity']
+                try:
+                    # Get fresh data
+                    analysis = analyzer_service.analyze_stock(symbol)
+                    if 'error' not in analysis:
+                        current_price = analysis['price']['current']
+                        change = analysis['price']['change'] # Daily change amount
+                        
+                        # Update total value
+                        total_value += (current_price * qty)
+                        
+                        # Update Today's P&L (Daily Change * Qty)
+                        todays_pnl += (change * qty)
+                        
+                        # Check signals
+                        signal = analysis['technical']['signal'].lower()
+                        if signal in ['buy', 'sell']:
+                            active_signals += 1
+                except Exception as e:
+                    logger.error(f"Error analyzing {symbol} for portfolio: {e}")
+                    # Fallback to stored avgPrice if fetch fails? 
+                    # No, that would mess up daily P&L. Just skip.
+                    pass
+
+        # Simple Risk Score Logic
+        # > 50% cash = Low
+        # > 20% in one stock = High
+        # otherwise Moderate
+        portfolio_value_equity = total_value - cash
+        if total_value > 0:
+            equity_ratio = portfolio_value_equity / total_value
+            if equity_ratio < 0.5:
+                risk_score = "Low"
+            elif equity_ratio > 0.8:
+                risk_score = "High"
+            else:
+                risk_score = "Moderate"
+
+        return jsonify({
+            'cash': cash,
+            'positions': positions,
+            'totalValue': total_value,
+            'todaysPnL': todays_pnl,
+            'activeSignals': active_signals,
+            'riskScore': risk_score
+        })
+
+    except Exception as e:
+        logger.error(f"Portfolio error: {e}")
+        return jsonify({'error': str(e)}), 500
+
 @app.route('/api/trading/trades', methods=['GET', 'POST', 'OPTIONS'])
 def trading_trades():
     if request.method == 'OPTIONS':
         return jsonify({}), 200
-    data = _read_db()
-    if not data.get('users'):
-        return jsonify([]), 200
-    user = data['users'][0]
-    if 'trades' not in user:
-        user['trades'] = []
-        _write_db(data)
-    return jsonify(user['trades'])
+        
+    try:
+        # Auth check
+        auth_header = request.headers.get('Authorization', '')
+        user_id = None
+        if auth_header.startswith('Bearer '):
+            token = auth_header.split(' ', 1)[1]
+            user_data = _verify_jwt(token)
+            if user_data:
+                user_id = user_data['sub']
+                
+        db = _read_db()
+        users = db.get('users', [])
+        
+        if user_id:
+            user = next((u for u in users if u.get('id') == user_id), None)
+        else:
+            user = users[0] if users else None
+            
+        if not user:
+            return jsonify([]), 200
+            
+        if 'trades' not in user:
+            user['trades'] = []
+            # We don't save here to avoid lock issues, just return empty
+            
+        return jsonify(user['trades'])
+    except Exception as e:
+        logger.error(f"Trades error: {e}")
+        return jsonify([]), 500
 
 @app.route('/api/trading/trade', methods=['POST', 'OPTIONS'])
 def trading_place_trade():
@@ -603,6 +715,15 @@ def trading_place_trade():
         if not symbol or not type_ or quantity <= 0:
             return jsonify({'error': 'Invalid trade parameters'}), 400
             
+        # Auth check
+        auth_header = request.headers.get('Authorization', '')
+        user_id = None
+        if auth_header.startswith('Bearer '):
+            token = auth_header.split(' ', 1)[1]
+            user_data = _verify_jwt(token)
+            if user_data:
+                user_id = user_data['sub']
+        
         # Get current price
         # In a real app, we should fetch the live price.
         # Here we can use our analyzer or a quick fetch
@@ -613,82 +734,84 @@ def trading_place_trade():
         else:
              current_price = stock_data['price']['current']
              
-        # Load user
-        data = _read_db()
-        if not data.get('users'):
-            return jsonify({'error': 'No users found'}), 404
+        with _db_lock:
+            data = _read_db()
+            users = data.get('users', [])
             
-        user = data['users'][0] # Demo: use first user
-        
-        # Initialize portfolio if missing
-        if 'portfolio' not in user:
-            user['portfolio'] = {'cash': 100000, 'positions': {}}
-            
-        portfolio = user['portfolio']
-        cash = portfolio['cash']
-        positions = portfolio['positions']
-        
-        total_cost = current_price * quantity
-        
-        if type_ == 'buy':
-            if cash < total_cost:
-                return jsonify({'error': 'Insufficient funds'}), 400
-                
-            portfolio['cash'] -= total_cost
-            
-            if symbol in positions:
-                # Average down/up
-                old_qty = positions[symbol]['quantity']
-                old_avg = positions[symbol]['avgPrice']
-                new_qty = old_qty + quantity
-                new_avg = ((old_qty * old_avg) + (quantity * current_price)) / new_qty
-                positions[symbol]['quantity'] = new_qty
-                positions[symbol]['avgPrice'] = new_avg
+            if user_id:
+                user_idx = next((i for i, u in enumerate(users) if u.get('id') == user_id), -1)
             else:
-                positions[symbol] = {
-                    'quantity': quantity,
-                    'avgPrice': current_price
-                }
+                user_idx = 0 if users else -1
                 
-        elif type_ == 'sell':
-            if symbol not in positions or positions[symbol]['quantity'] < quantity:
-                 return jsonify({'error': 'Insufficient holdings'}), 400
-                 
-            portfolio['cash'] += total_cost
-            positions[symbol]['quantity'] -= quantity
-            
-            if positions[symbol]['quantity'] <= 0:
-                del positions[symbol]
+            if user_idx == -1:
+                return jsonify({'error': 'User not found'}), 404
                 
-        # Record trade
-        trade = {
-            'id': str(uuid.uuid4()),
-            'symbol': symbol,
-            'type': type_,
-            'quantity': quantity,
-            'price': current_price,
-            'total': total_cost,
-            'timestamp': datetime.now().isoformat()
-        }
-        
-        if 'trades' not in user:
-            user['trades'] = []
+            user = users[user_idx]
             
-        user['trades'].insert(0, trade) # Newest first
-        
-        _write_db(data)
-        
-        return jsonify({
-            'success': True,
-            'trade': trade,
-            'portfolio': {
-                'cash': portfolio['cash'],
-                'positions': [
-                    {'symbol': s, **p, 'currentPrice': current_price, 'pnl': (current_price - p['avgPrice']) * p['quantity']} 
-                    for s, p in positions.items()
-                ]
+            # Initialize portfolio if missing
+            if 'portfolio' not in user:
+                user['portfolio'] = {'cash': 1000000, 'positions': {}} # 10L starting balance
+                
+            portfolio = user['portfolio']
+            cash = portfolio.get('cash', 1000000)
+            positions = portfolio.get('positions', {})
+            
+            total_cost = current_price * quantity
+            
+            if type_ == 'buy':
+                if cash < total_cost:
+                    return jsonify({'error': 'Insufficient funds'}), 400
+                    
+                portfolio['cash'] = cash - total_cost
+                
+                if symbol in positions:
+                    # Average down/up
+                    old_qty = positions[symbol]['quantity']
+                    old_avg = positions[symbol]['avgPrice']
+                    new_qty = old_qty + quantity
+                    new_avg = ((old_qty * old_avg) + (quantity * current_price)) / new_qty
+                    positions[symbol]['quantity'] = new_qty
+                    positions[symbol]['avgPrice'] = new_avg
+                else:
+                    positions[symbol] = {
+                        'quantity': quantity,
+                        'avgPrice': current_price
+                    }
+                    
+            elif type_ == 'sell':
+                if symbol not in positions or positions[symbol]['quantity'] < quantity:
+                     return jsonify({'error': 'Insufficient holdings'}), 400
+                     
+                portfolio['cash'] = cash + total_cost
+                positions[symbol]['quantity'] -= quantity
+                
+                if positions[symbol]['quantity'] <= 0:
+                    del positions[symbol]
+            
+            user['portfolio']['positions'] = positions
+            
+            # Record trade
+            trade = {
+                'id': str(uuid.uuid4()),
+                'symbol': symbol,
+                'type': type_,
+                'quantity': quantity,
+                'price': current_price,
+                'total': total_cost,
+                'timestamp': datetime.now().isoformat()
             }
-        })
+            
+            if 'trades' not in user:
+                user['trades'] = []
+                
+            user['trades'].insert(0, trade) # Newest first
+            users[user_idx] = user
+            data['users'] = users
+            
+            with open(DB_PATH, 'w', encoding='utf-8') as f:
+                json.dump(data, f, indent=4)
+                
+        return jsonify({'success': True, 'trade': trade, 'portfolio': user['portfolio']})
         
     except Exception as e:
         logger.error(f"Trade error: {e}")

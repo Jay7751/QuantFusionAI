@@ -8,13 +8,14 @@ QuantFusion is a comprehensive stock analysis platform combining technical indic
 - **AI Sentiment Analysis**: Real-time news sentiment analysis using FinBERT and VADER.
 - **AI Signals**: Generated trading signals with confidence scores and explainable logic.
 - **Risk Management**: Automated position sizing, stop-loss, and target price calculations based on volatility (ATR).
+- **Secure Authentication**: User registration and login system with JWT-based security.
 - **Interactive Dashboard**: Modern React-based UI with interactive charts and real-time data visualization.
 - **Watchlist & Demo Trading**: Track favorite stocks and practice trading with a paper trading simulator.
 
 ## 🛠️ Tech Stack
 
-- **Backend**: Python, Flask, Pandas, NumPy, TA-Lib (optional), yfinance, NLTK, Transformers (FinBERT).
-- **Frontend**: React, TypeScript, Vite, Tailwind CSS, Recharts, Framer Motion, shadcn/ui.
+- **Backend**: Python, Flask, Pandas, NumPy, yfinance, NLTK, Transformers (FinBERT), JWT Auth.
+- **Frontend**: React, TypeScript, Vite, Tailwind CSS, Recharts, Framer Motion, shadcn/ui, React Query.
 
 ## 📦 Installation & Setup
 
@@ -29,7 +30,7 @@ QuantFusion is a comprehensive stock analysis platform combining technical indic
 Navigate to the backend directory:
 
 ```bash
-cd backend
+cd Backend
 ```
 
 Create and activate a virtual environment:
@@ -76,49 +77,40 @@ Run the development server:
 ```bash
 npm run dev
 ```
-The frontend will start at `http://localhost:8080` (or the port shown in your terminal).
+The frontend will start at `http://localhost:8080`.
 
 ## 🖥️ Usage
 
-1. Open the frontend in your browser.
-2. Use the search bar to find a stock symbol (e.g., "RELIANCE", "TCS", "AAPL").
-3. View the comprehensive analysis including:
+1. Open the frontend in your browser (`http://localhost:8080`).
+2. **Sign Up / Log In**: Create a new account or log in to access the dashboard.
+3. Use the search bar to find a stock symbol (e.g., "RELIANCE", "TCS", "AAPL").
+4. View the comprehensive analysis including:
    - **Overview**: Real-time price and changes.
    - **Technical Indicators**: Key metrics and moving averages.
    - **AI Signal**: Buy/Sell/Hold recommendation with confidence.
    - **Sentiment**: News sentiment analysis.
    - **Risk Metrics**: Suggested stop-loss and targets.
-4. **Watchlist**: Add stocks to your watchlist to track them.
-5. **Demo Trading**: Execute simulated trades to test your strategies without risk.
+5. **Watchlist**: Add stocks to your watchlist to track them.
+6. **Demo Trading**: Execute simulated trades to test your strategies without risk.
 
 ## 📁 Project Structure
 
 ```
 QuantFusion/
-├── backend/                 # Flask API
-│   ├── services/            # Core logic modules
-│   │   ├── analyzer.py      # Main analysis coordinator
-│   │   ├── stock_data.py    # Data fetching (yfinance)
-│   │   ├── technical.py     # Technical indicators
-│   │   ├── sentiment.py     # Sentiment analysis
-│   │   └── screener.py      # Screening logic
-│   ├── app.py               # API Entry point
-│   └── requirements.txt     # Python dependencies
-└── frontend/                # React UI
-    ├── src/
-    │   ├── components/      # UI Components (Dashboard, Panels)
-    │   ├── services/        # API integration
-    │   ├── hooks/           # Custom React hooks
-    │   └── pages/           # Main pages
-    └── package.json         # Node dependencies
+├── Backend/                   # Flask API & Data Analysis
+│   ├── analyzer.py            # Main analysis coordinator
+│   ├── app.py                 # Flask entry point & Auth
+│   ├── sentiment_analysis.py  # FinBERT/VADER logic
+│   ├── technical_analysis.py  # Technical indicators
+│   ├── trs_screener.py        # Technical Resistance Support
+│   └── requirements.txt       # Python dependencies
+├── frontend/                  # React Client
+│   ├── src/
+│   │   ├── components/        # UI & Feature components
+│   │   ├── context/           # Auth & App State
+│   │   ├── pages/             # Route pages (Auth, Dashboard)
+│   │   └── services/          # API integration
+│   ├── package.json
+│   └── vite.config.ts
+└── README.md
 ```
-
-## ⚠️ Note
-
-- This project uses `yfinance` for data, which is not for commercial use.
-- Sentiment analysis models (FinBERT) may require significant RAM and download time on first run.
-- This is a development build. Authentication is currently in demo mode (any login works).
-
-## 📄 License
-
-MIT License

@@ -11,6 +11,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import React, { FormEvent, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 
 import AISignalPanel from '@/components/dashboard/AISignalPanel';
 import DemoTradingPanel from '@/components/dashboard/DemoTradingPanel';
@@ -71,22 +72,22 @@ const DashboardPage: React.FC = () => {
   const stats: StatItem[] = [
     {
       label: 'Portfolio Value',
-      value: '₹4,25,680',
-      change: '+2.4%',
+      value: '₹10,00,000',
+      change: '0%',
       isPositive: true,
       icon: TrendingUp,
     },
     {
       label: "Today's P&L",
-      value: '₹12,450',
-      change: '+1.8%',
+      value: '₹0',
+      change: '0%',
       isPositive: true,
       icon: Activity,
     },
     {
       label: 'Active Signals',
-      value: '7',
-      sublabel: '3 Buy, 2 Sell',
+      value: '0',
+      sublabel: 'Waiting for signals',
       icon: Brain,
     },
     {
@@ -97,51 +98,14 @@ const DashboardPage: React.FC = () => {
     },
   ];
 
-  return (
-    <div className="space-y-6 animate-fade-in">
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold">Trading Dashboard</h1>
-          <p className="text-muted-foreground">
-            Real-time market insights and AI-powered signals
-          </p>
-        </div>
+  const location = useLocation();
 
-        <div className="flex items-center gap-3">
-          <form onSubmit={handleSearch} className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <Input
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search Symbol (e.g. RELIANCE.NS)"
-              className="w-64 pl-10"
-            />
-          </form>
+  const renderContent = () => {
+    if (!stock) return null;
 
-          <Button
-            variant="outline"
-            size="icon"
-            onClick={() => setSelectedStock(selectedStock)}
-          >
-            <RefreshCw className="w-4 h-4" />
-          </Button>
-        </div>
-      </div>
-
-      {loading && (
-        <div className="text-center py-10">
-          Loading analysis for {selectedStock}...
-        </div>
-      )}
-
-      {error && (
-        <div className="text-center py-10 text-red-500">
-          Error: {error}
-        </div>
-      )}
-
-      {!loading && stock && (
+    // Default Dashboard View
+    if (location.pathname === '/dashboard' || location.pathname === '/dashboard/') {
+      return (
         <>
           {/* Stats */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -228,7 +192,88 @@ const DashboardPage: React.FC = () => {
             />
           </div>
         </>
+      );
+    }
+
+    // Specific Views
+    return (
+      <div className="space-y-6">
+        <StockOverview stock={stock} />
+        
+        {location.pathname === '/dashboard/analysis' && (
+          <TechnicalIndicators symbol={selectedStock} />
+        )}
+        
+        {location.pathname === '/dashboard/signals' && (
+          <AISignalPanel symbol={selectedStock} />
+        )}
+        
+        {location.pathname === '/dashboard/sentiment' && (
+          <SentimentPanel symbol={selectedStock} />
+        )}
+        
+        {location.pathname === '/dashboard/risk' && (
+          <RiskPanel
+            symbol={selectedStock}
+            currentPrice={stock.price}
+          />
+        )}
+        
+        {location.pathname === '/dashboard/watchlist' && (
+          <WatchlistPanel
+            onSelectStock={setSelectedStock}
+            selectedStock={selectedStock}
+          />
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div className="space-y-6 animate-fade-in">
+      {/* Header */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold">Trading Dashboard</h1>
+          <p className="text-muted-foreground">
+            Real-time market insights and AI-powered signals
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <form onSubmit={handleSearch} className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search Symbol (e.g. RELIANCE.NS)"
+              className="w-64 pl-10"
+            />
+          </form>
+
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={() => setSelectedStock(selectedStock)}
+          >
+            <RefreshCw className="w-4 h-4" />
+          </Button>
+        </div>
+      </div>
+
+      {loading && (
+        <div className="text-center py-10">
+          Loading analysis for {selectedStock}...
+        </div>
       )}
+
+      {error && (
+        <div className="text-center py-10 text-red-500">
+          Error: {error}
+        </div>
+      )}
+
+      {!loading && stock && renderContent()}
     </div>
   );
 };
