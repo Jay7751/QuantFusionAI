@@ -29,6 +29,8 @@ import { Input } from '@/components/ui/input';
 import { StockData } from '@/data/mockData';
 import { useStockDetails } from '@/hooks/useStockAnalysis';
 import { cn } from '@/lib/utils';
+import { tradingAPI } from '@/services/api';
+
 
 /* ---------------- Types ---------------- */
 
@@ -47,7 +49,7 @@ const DashboardPage: React.FC = () => {
   const [selectedStock, setSelectedStock] =
     useState<string>('RELIANCE.NS');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  
+
   const [portfolioStats, setPortfolioStats] = useState({
     totalValue: 1000000,
     todaysPnL: 0,

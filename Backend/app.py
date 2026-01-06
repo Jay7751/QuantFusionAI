@@ -365,6 +365,10 @@ def remove_from_watchlist(symbol):
         logger.error(f"Watchlist DELETE error: {e}")
         return jsonify({'error': str(e)}), 500
 
+@app.route('/', methods=['GET'])
+def root():
+    return jsonify({'status': 'healthy', 'service': 'QuantFusion Backend', 'version': '1.0'}), 200
+
 @app.route('/api/health', methods=['GET'])
 def health_check():
     return jsonify({'status': 'healthy', 'service': 'QuantFusion Backend'}), 200

@@ -25,6 +25,12 @@ from datetime import datetime, timedelta
 import warnings
 warnings.filterwarnings('ignore')
 
+try:
+    import torch
+    TORCH_AVAILABLE = True
+except ImportError:
+    TORCH_AVAILABLE = False
+
 CACHE_DIR = os.path.join(os.path.dirname(__file__), '.cache')
 if not os.path.exists(CACHE_DIR):
     os.makedirs(CACHE_DIR)
@@ -110,15 +116,25 @@ class SentimentAnalyzer:
         if self.finbert_model is not None:
             return True
         try:
+            import torch
+            
+            # Determine device
+            device = 0 if torch.cuda.is_available() else -1
+            device_name = "cuda" if device == 0 else "cpu"
+            print(f"Device set to use {device_name}")
+            
+            # Load model with proper device handling
             self.finbert_model = pipeline(
                 "sentiment-analysis",
                 model="ProsusAI/finbert",
-                tokenizer="ProsusAI/finbert"
+                tokenizer="ProsusAI/finbert",
+                device=device
             )
             print("✅ FinBERT model loaded")
             return True
         except Exception as e:
             print(f"❌ FinBERT initialization failed: {e}")
+            # Fallback to VADER only
             return False
 
     def get_analysis(self, symbol):
