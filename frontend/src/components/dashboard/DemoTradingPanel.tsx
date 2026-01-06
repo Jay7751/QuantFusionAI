@@ -78,14 +78,6 @@ const COLORS = [
   'hsl(var(--accent))',
 ];
 
-const pnlHistory = [
-  { date: 'Mon', pnl: 2500 },
-  { date: 'Tue', pnl: 1800 },
-  { date: 'Wed', pnl: -1200 },
-  { date: 'Thu', pnl: 3200 },
-  { date: 'Fri', pnl: 1595 },
-];
-
 /* ---------------- Component ---------------- */
 
 const DemoTradingPanel: React.FC<DemoTradingPanelProps> = ({
@@ -96,6 +88,7 @@ const DemoTradingPanel: React.FC<DemoTradingPanelProps> = ({
   const [balance, setBalance] = useState<number>(0);
   const [positions, setPositions] = useState<Position[]>([]);
   const [trades, setTrades] = useState<Trade[]>([]);
+  const [pnlHistory, setPnlHistory] = useState<Array<{ date: string; pnl: number }>>([]);
   const [loading, setLoading] = useState<boolean>(true);
 
   const [isTradeDialogOpen, setIsTradeDialogOpen] = useState(false);
@@ -111,11 +104,26 @@ const DemoTradingPanel: React.FC<DemoTradingPanelProps> = ({
         tradingAPI.getPortfolio(),
         tradingAPI.getTrades(),
       ]);
-      setBalance(portfolioRes.data.cash);
-      setPositions(portfolioRes.data.positions);
-      setTrades(tradesRes.data);
+      setBalance(portfolioRes.data.cash || 0);
+      setPositions(portfolioRes.data.positions || []);
+      setTrades(tradesRes.data || []);
+      
+      // Generate P&L history from trades
+      const pnlByDate: Record<string, number> = {};
+      tradesRes.data?.forEach((t: Trade) => {
+        const date = new Date(t.timestamp).toLocaleDateString('en-IN', { weekday: 'short' });
+        const tradeValue = t.type === 'buy' ? -t.total : t.total;
+        pnlByDate[date] = (pnlByDate[date] || 0) + tradeValue;
+      });
+      
+      const history = Object.entries(pnlByDate)
+        .map(([date, pnl]) => ({ date, pnl }))
+        .slice(-7); // Last 7 days
+      
+      setPnlHistory(history.length > 0 ? history : [{ date: 'Today', pnl: 0 }]);
     } catch {
       toast.error('Failed to load trading data');
+      setPnlHistory([{ date: 'Today', pnl: 0 }]);
     } finally {
       setLoading(false);
     }
@@ -123,6 +131,9 @@ const DemoTradingPanel: React.FC<DemoTradingPanelProps> = ({
 
   useEffect(() => {
     fetchData();
+    // Auto-refresh every 10 seconds
+    const interval = setInterval(fetchData, 10000);
+    return () => clearInterval(interval);
   }, []);
 
   useEffect(() => {

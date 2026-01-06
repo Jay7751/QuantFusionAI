@@ -9,6 +9,8 @@ import ProtectedRoute from "@/components/ProtectedRoute";
 import AuthPage from "./pages/AuthPage";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import DashboardPage from "./pages/DashboardPage";
+import StatsPage from "./pages/StatsPage";
+import AlertsPage from "./pages/AlertsPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -41,8 +43,8 @@ const App = () => (
                 <Route path="sentiment" element={<DashboardPage />} />
                 <Route path="risk" element={<DashboardPage />} />
                 <Route path="watchlist" element={<DashboardPage />} />
-                <Route path="alerts" element={<DashboardPage />} />
-                <Route path="learn" element={<DashboardPage />} />
+                <Route path="alerts" element={<AlertsPage />} />
+                <Route path="stats" element={<StatsPage />} />
               </Route>
 
               {/* Catch all */}

@@ -20,6 +20,111 @@ interface StockOverviewProps {
   stock: StockData;
 }
 
+function formatMarketCap(cap: string | number | undefined) {
+  if (cap === undefined || cap === null) return 'N/A';
+
+  // Helper to format a numeric crores value
+  const fmt = (croresNum: number) =>
+    `₹${croresNum.toLocaleString('en-IN', { maximumFractionDigits: 2 })} Cr`;
+
+  // If already a number, assume it's rupees -> convert to crores
+  if (typeof cap === 'number') {
+    return fmt(cap / 1e7);
+  }
+
+  // Normalize string
+  const s = cap.trim();
+
+  // If string explicitly contains 'Cr' (crore), extract numeric and format
+  if (/\bcr\b/i.test(s) || /crore/i.test(s)) {
+    const numMatch = s.replace(/,/g, '').match(/[-+]?\d*\.?\d+/);
+    if (numMatch) {
+      return fmt(parseFloat(numMatch[0]));
+    }
+    return s; // fallback
+  }
+
+  // If string contains 'L' or 'lakh' (lakhs), convert to crores: 1 Lakh = 0.01 Cr
+  if (/\b(l|lakh|lac)\b/i.test(s)) {
+    const numMatch = s.replace(/,/g, '').match(/[-+]?\d*\.?\d+/);
+    if (numMatch) {
+      const lakhs = parseFloat(numMatch[0]);
+      return fmt((lakhs * 1) / 100); // lakhs -> crores
+    }
+    return s;
+  }
+
+  // If string looks like a plain number (assume rupees), parse and convert
+  const numeric = Number(s.replace(/[^0-9.-]/g, ''));
+  if (!isNaN(numeric) && numeric > 0) {
+    return fmt(numeric / 1e7);
+  }
+
+  // Otherwise return original string
+  return s;
+}
+
+function parseMarketCapToCrores(cap: string | number | undefined): number | null {
+  if (cap === undefined || cap === null) return null;
+  if (typeof cap === 'number') return cap / 1e7;
+  const s = String(cap).trim();
+  // If already 'Cr' format
+  if (/\bcr\b/i.test(s) || /crore/i.test(s)) {
+    const m = s.replace(/,/g, '').match(/[-+]?\d*\.?\d+/);
+    return m ? parseFloat(m[0]) : null;
+  }
+  // If lakhs/lacs
+  if (/\b(l|lakh|lac)\b/i.test(s)) {
+    const m = s.replace(/,/g, '').match(/[-+]?\d*\.?\d+/);
+    return m ? parseFloat(m[0]) / 100 : null; // lakh -> crores
+  }
+  // Plain number assumed rupees
+  const numeric = Number(s.replace(/[^0-9.-]/g, ''));
+  if (!isNaN(numeric) && numeric > 0) return numeric / 1e7;
+  return null;
+}
+
+function generateStockSummary(stock: StockData) {
+  const lines: string[] = [];
+
+  // Market cap classification
+  const capCr = parseMarketCapToCrores(stock.marketCap);
+  if (capCr === null) {
+    lines.push(`Market cap: ${stock.marketCap ?? 'N/A'}`);
+  } else {
+    let size = 'Mid-cap';
+    if (capCr >= 5000) size = 'Large-cap';
+    else if (capCr < 500) size = 'Small-cap';
+    lines.push(`Market cap: ₹${capCr.toLocaleString('en-IN', { maximumFractionDigits: 2 })} Cr — ${size}`);
+  }
+
+  // Trend summary
+  if (stock.trend === 'uptrend') {
+    lines.push('Trend: Uptrend — price showing upward momentum.');
+  } else if (stock.trend === 'downtrend') {
+    lines.push('Trend: Downtrend — price showing downward pressure.');
+  } else {
+    lines.push('Trend: Sideways — price consolidating.');
+  }
+
+  // Market bias / sentiment
+  if (stock.marketBias === 'bullish') {
+    lines.push('Market bias: Bullish — AI signals and news sentiment favor buying.');
+  } else if (stock.marketBias === 'bearish') {
+    lines.push('Market bias: Bearish — caution advised; consider risk controls.');
+  } else {
+    lines.push('Market bias: Neutral — mixed signals; watch for confirmation.');
+  }
+
+  // Volume note
+  if (stock.volume && stock.volume > 0) {
+    const volM = (stock.volume / 1_000_000).toFixed(2);
+    lines.push(`Volume: ${volM}M — liquidity appears ${stock.volume > 200000 ? 'healthy' : 'low'}.`);
+  }
+
+  return lines;
+}
+
 const StockOverview: React.FC<StockOverviewProps> = ({ stock }) => {
   const isPositive = stock.change >= 0;
   const TrendIcon = stock.trend === 'uptrend' 
@@ -101,12 +206,12 @@ const StockOverview: React.FC<StockOverviewProps> = ({ stock }) => {
             </div>
 
             <div className="p-3 rounded-lg bg-secondary/50">
-              <div className="flex items-center gap-2 mb-1">
-                <BarChart3 className="w-4 h-4 text-muted-foreground" />
-                <span className="text-xs text-muted-foreground">Market Cap</span>
+                <div className="flex items-center gap-2 mb-1">
+                  <BarChart3 className="w-4 h-4 text-muted-foreground" />
+                  <span className="text-xs text-muted-foreground">Market Cap</span>
+                </div>
+                <p className="font-semibold text-foreground">{formatMarketCap(stock.marketCap)}</p>
               </div>
-              <p className="font-semibold text-foreground">{stock.marketCap}</p>
-            </div>
 
             <div className="p-3 rounded-lg bg-secondary/50">
               <div className="flex items-center gap-2 mb-1">
@@ -140,6 +245,16 @@ const StockOverview: React.FC<StockOverviewProps> = ({ stock }) => {
               className="absolute top-1/2 -translate-y-1/2 w-3 h-3 bg-primary rounded-full shadow-glow-sm border-2 border-background"
               style={{ marginLeft: '-6px' }}
             />
+          </div>
+        </div>
+        
+        {/* Generated textual summary */}
+        <div className="mt-4">
+          <div className="text-sm text-muted-foreground mb-2">Summary</div>
+          <div className="text-sm text-foreground space-y-1">
+            {generateStockSummary(stock).map((line, idx) => (
+              <div key={idx}>{line}</div>
+            ))}
           </div>
         </div>
       </Card>

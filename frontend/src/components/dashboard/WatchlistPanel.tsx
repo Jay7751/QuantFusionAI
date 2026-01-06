@@ -3,26 +3,24 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
-import { watchlistAPI } from '@/services/api';
+import { watchlistAPI, stockAPI } from '@/services/api';
 import { motion } from 'framer-motion';
 import {
-    Minus,
-    Loader2,
-    Star,
-    Trash2,
-    TrendingDown,
-    TrendingUp
+  Loader2,
+  Star,
+  Trash2,
+  RefreshCw,
 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
 interface WatchlistItem {
   symbol: string;
-  name: string;
+  name?: string;
   price: number;
-  change: number;
+  change?: number;
   changePercent: number;
-  signal: 'buy' | 'sell' | 'hold';
+  signal?: 'buy' | 'sell' | 'hold';
 }
 
 interface WatchlistPanelProps {
@@ -42,8 +40,85 @@ const WatchlistPanel: React.FC<WatchlistPanelProps> = ({
 
   const fetchWatchlist = async () => {
     try {
+      setLoading(true);
       const response = await watchlistAPI.getWatchlist();
-      setWatchlist(response.data);
+      const items = response.data || [];
+
+      // Fetch price data for each stock in parallel
+      const enrichedItems = await Promise.all(
+        items.map(async (item: any) => {
+          try {
+            // Prefer full details which include change and changePercent
+            let detailsRes;
+            try {
+              detailsRes = await stockAPI.getDetails(item.symbol);
+            } catch (e) {
+              detailsRes = null;
+            }
+
+            const priceRes = await stockAPI.getPrice(item.symbol);
+            const details = detailsRes?.data || null;
+            const priceData = priceRes?.data || {};
+
+            const parseNum = (v: any) => {
+              if (v === null || v === undefined) return NaN;
+              if (typeof v === 'number') return v;
+              try {
+                return Number(String(v).replace(/[, %]/g, ''));
+              } catch (e) {
+                return NaN;
+              }
+            };
+
+            // Use details fields if available, otherwise fall back to priceData
+            const current = parseNum(
+              details?.price ?? priceData.currentPrice ?? priceData.price ?? priceData.lastPrice ?? priceData.ltp ?? 0
+            ) || 0;
+
+            const prev = parseNum(
+              details?.previousClose ?? details?.prevClose ?? details?.close ?? priceData.previousClose ?? priceData.prevClose ?? priceData.close ?? null
+            );
+
+            // Prefer change and changePercent from details, then from priceData
+            const rawChange = details?.change ?? priceData.change ?? details?.delta ?? null;
+            const rawCp = details?.changePercent ?? details?.change_percent ?? priceData.changePercent ?? priceData.change_percent ?? priceData.change_pct ?? null;
+
+            let computedChangePercent = NaN;
+            if (rawCp !== undefined && rawCp !== null) {
+              computedChangePercent = parseNum(rawCp);
+            } else if (!Number.isNaN(current) && !Number.isNaN(prev) && prev !== 0) {
+              computedChangePercent = ((current - prev) / Math.abs(prev)) * 100;
+            } else if (rawChange !== undefined && rawChange !== null) {
+              const ch = parseNum(rawChange);
+              const prevFromChange = !Number.isNaN(current) ? current - ch : NaN;
+              computedChangePercent = !Number.isNaN(prevFromChange) && prevFromChange !== 0 ? (ch / prevFromChange) * 100 : 0;
+            } else {
+              computedChangePercent = 0;
+            }
+
+            const changeVal = rawChange !== undefined && rawChange !== null ? parseNum(rawChange) : (!Number.isNaN(current) && !Number.isNaN(prev) ? current - prev : 0);
+
+            return {
+              symbol: item.symbol,
+              name: item.name || details?.name || priceData.name || '',
+              price: current,
+              changePercent: Number.isNaN(computedChangePercent) ? 0 : Number(computedChangePercent),
+              change: Number.isNaN(changeVal) ? 0 : Number(changeVal),
+            };
+          } catch (err) {
+            console.error(`Error fetching price for ${item.symbol}:`, err);
+            return {
+              symbol: item.symbol,
+              name: item.name || '',
+              price: 0,
+              changePercent: 0,
+              change: 0,
+            };
+          }
+        })
+      );
+
+      setWatchlist(enrichedItems);
     } catch (error) {
       console.error('Error fetching watchlist:', error);
       toast.error('Failed to load watchlist');
@@ -85,9 +160,9 @@ const WatchlistPanel: React.FC<WatchlistPanelProps> = ({
   };
 
   const signalConfig = {
-    buy: { icon: TrendingUp, color: 'text-bullish', label: 'BUY' },
-    hold: { icon: Minus, color: 'text-warning', label: 'HOLD' },
-    sell: { icon: TrendingDown, color: 'text-bearish', label: 'SELL' },
+    buy: { label: 'BUY' },
+    hold: { label: 'HOLD' },
+    sell: { label: 'SELL' },
   };
 
   const filtered = query
@@ -125,23 +200,34 @@ const WatchlistPanel: React.FC<WatchlistPanelProps> = ({
                 className="w-40 h-8 text-xs"
               />
             </div>
-            {!isSelectedInWatchlist && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="gap-1 h-8"
+              onClick={fetchWatchlist}
+              disabled={loading}
+              title="Refresh watchlist"
+            >
+              {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+            </Button>
+
             <Button
               size="sm"
               className="gap-1 h-8"
               onClick={handleAddSelected}
-              disabled={!selectedStock || addingSelected}
+              disabled={!selectedStock || addingSelected || isSelectedInWatchlist}
             >
               {addingSelected ? (
                 <span className="flex items-center gap-2 text-xs">
                   <Loader2 className="w-3 h-3 animate-spin" />
                   Adding...
                 </span>
+              ) : isSelectedInWatchlist ? (
+                <span className="text-xs">Already added ✓</span>
               ) : (
-                <span className="text-xs">{selectedStock ? `${selectedStock.split('.')[0]} +` : 'Select a symbol'}</span>
+                <span className="text-xs">{selectedStock ? `${selectedStock.split('.')[0]} +` : 'Select symbol'}</span>
               )}
             </Button>
-            )}
           </div>
         </div>
 
@@ -156,10 +242,7 @@ const WatchlistPanel: React.FC<WatchlistPanelProps> = ({
             </div>
           ) : (
             filtered.map((item, i) => {
-              const signalKey = (item.signal && signalConfig[item.signal]) ? item.signal : 'hold';
-              const signal = signalConfig[signalKey];
-              const SignalIcon = signal.icon;
-              const isPositive = item.change >= 0;
+              const isPositive = (item.changePercent || 0) >= 0;
               const isSelected = item.symbol === selectedStock;
 
               return (
@@ -176,42 +259,20 @@ const WatchlistPanel: React.FC<WatchlistPanelProps> = ({
                       : 'bg-secondary/30 hover:bg-secondary/60 border border-transparent'
                   )}
                 >
-                  <div className="flex items-center gap-3 flex-1 min-w-0">
-                    <div className={cn(
-                      'w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0',
-                      isPositive ? 'bg-bullish/10' : 'bg-bearish/10'
-                    )}>
-                      <SignalIcon className={cn('w-5 h-5', signal.color)} />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-foreground">{item.symbol}</span>
-                        <Badge 
-                          variant="outline" 
-                          className={cn(
-                            'text-xs py-0 px-1.5',
-                            signal.color
-                          )}
-                        >
-                          {signal.label}
-                        </Badge>
-                      </div>
-                      <p className="text-xs text-muted-foreground truncate">{item.name}</p>
-                    </div>
+                  <div className="flex items-center gap-2 flex-1 min-w-0">
+                    <span className="font-semibold text-foreground">{item.symbol}</span>
+                    <span className="font-mono text-sm text-muted-foreground">
+                      ₹{(item.price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    </span>
                   </div>
 
-                  <div className="flex items-center gap-4">
-                    <div className="text-right">
-                      <p className="font-mono font-semibold text-foreground">
-                        ₹{item.price.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                      </p>
-                      <p className={cn(
-                        'text-xs font-mono',
-                        isPositive ? 'text-bullish' : 'text-bearish'
-                      )}>
-                        {isPositive ? '+' : ''}{item.changePercent.toFixed(2)}%
-                      </p>
-                    </div>
+                  <div className="flex items-center gap-3">
+                    <p className={cn(
+                      'text-xs font-mono font-semibold',
+                      isPositive ? 'text-bullish' : 'text-bearish'
+                    )}>
+                      {isPositive ? '+' : ''}{(item.changePercent || 0).toFixed(2)}%
+                    </p>
                     <Button
                       variant="ghost"
                       size="icon"

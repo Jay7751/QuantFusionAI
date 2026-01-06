@@ -69,14 +69,36 @@ const DashboardPage: React.FC = () => {
 
   const fetchPortfolioStats = useCallback(async () => {
     try {
-      const res = await tradingAPI.getPortfolio();
-      console.log('Portfolio stats response', res.data);
-      if (res.data) {
+      const [portfolioRes, tradesRes] = await Promise.all([
+        tradingAPI.getPortfolio(),
+        tradingAPI.getTrades(),
+      ]);
+      
+      if (portfolioRes.data) {
+        const portfolio = portfolioRes.data;
+        const trades = tradesRes.data || [];
+        
+        // Calculate total portfolio value = cash balance + positions current value
+        const positionsValue = (portfolio.positions || []).reduce(
+          (sum: number, p: any) => sum + (p.quantity * p.currentPrice),
+          0
+        );
+        const totalValue = (portfolio.cash || 0) + positionsValue;
+        
+        // Calculate today's P&L from positions
+        const todaysPnL = (portfolio.positions || []).reduce(
+          (sum: number, p: any) => sum + p.pnl,
+          0
+        );
+        
+        // Count active signals (trades with open status)
+        const activeSignals = trades.filter((t: any) => t.status === 'open').length;
+        
         setPortfolioStats({
-          totalValue: res.data.totalValue || 1000000,
-          todaysPnL: res.data.todaysPnL || 0,
-          activeSignals: res.data.activeSignals || 0,
-          riskScore: res.data.riskScore || 'Moderate'
+          totalValue: totalValue || 1000000,
+          todaysPnL: todaysPnL || 0,
+          activeSignals: activeSignals || 0,
+          riskScore: portfolio.riskScore || 'Moderate'
         });
       }
     } catch (e) {
@@ -87,8 +109,8 @@ const DashboardPage: React.FC = () => {
   React.useEffect(() => {
     fetchPortfolioStats();
     
-    // Auto-refresh stats every 30 seconds
-    const interval = setInterval(fetchPortfolioStats, 30000);
+    // Auto-refresh stats every 10 seconds
+    const interval = setInterval(fetchPortfolioStats, 10000);
     return () => clearInterval(interval);
   }, [fetchPortfolioStats]);
 

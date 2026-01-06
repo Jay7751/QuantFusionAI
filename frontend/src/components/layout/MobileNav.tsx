@@ -33,7 +33,7 @@ const navItems = [
   { icon: Shield, label: 'Risk Management', path: '/dashboard/risk' },
   { icon: Star, label: 'Watchlist', path: '/dashboard/watchlist' },
   { icon: Bell, label: 'Alerts', path: '/dashboard/alerts' },
-  { icon: GraduationCap, label: 'Learn', path: '/dashboard/learn' },
+  { icon: GraduationCap, label: 'Stats', path: '/dashboard/stats' },
 ];
 
 const MobileNav: React.FC<MobileNavProps> = ({ isOpen, onClose }) => {
