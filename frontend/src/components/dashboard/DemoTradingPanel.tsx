@@ -1,41 +1,41 @@
 import {
-  BarChart2,
-  History,
-  Minus,
-  PieChart,
+    BarChart2,
+    History,
+    Minus,
+    PieChart,
   Plus,
   Wallet
 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis
+    Bar,
+    BarChart,
+    CartesianGrid,
+    Cell,
+    ResponsiveContainer,
+    Tooltip,
+    XAxis,
+    YAxis
 } from 'recharts';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+    DialogTrigger,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
 } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
@@ -57,6 +57,7 @@ interface Position {
 interface DemoTradingPanelProps {
   selectedStock: string;
   onSelectStock: (symbol: string) => void;
+  onTrade?: () => void;
 }
 
 /* ---------------- Mock Data ---------------- */
@@ -90,6 +91,7 @@ const pnlHistory = [
 const DemoTradingPanel: React.FC<DemoTradingPanelProps> = ({
   selectedStock,
   onSelectStock,
+  onTrade,
 }) => {
   const [balance, setBalance] = useState<number>(0);
   const [positions, setPositions] = useState<Position[]>([]);
@@ -100,6 +102,7 @@ const DemoTradingPanel: React.FC<DemoTradingPanelProps> = ({
   const [tradeType, setTradeType] = useState<'buy' | 'sell'>('buy');
   const [tradeSymbol, setTradeSymbol] = useState<string>(selectedStock);
   const [tradeQuantity, setTradeQuantity] = useState<string>('1');
+  const [placingTrade, setPlacingTrade] = useState<boolean>(false);
 
   const fetchData = async () => {
     try {
@@ -151,6 +154,7 @@ const DemoTradingPanel: React.FC<DemoTradingPanelProps> = ({
     }
 
     try {
+      setPlacingTrade(true);
       await tradingAPI.placeTrade({
         symbol: tradeSymbol,
         type: tradeType,
@@ -160,6 +164,7 @@ const DemoTradingPanel: React.FC<DemoTradingPanelProps> = ({
       toast.success(`${tradeType.toUpperCase()} ${tradeSymbol} executed`);
       setIsTradeDialogOpen(false);
       fetchData();
+      if (onTrade) onTrade();
     } catch (err: unknown) {
       if (err && typeof err === 'object' && 'response' in err) {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -169,6 +174,8 @@ const DemoTradingPanel: React.FC<DemoTradingPanelProps> = ({
       } else {
         toast.error('Trade failed');
       }
+    } finally {
+      setPlacingTrade(false);
     }
   };
 
@@ -287,9 +294,20 @@ const DemoTradingPanel: React.FC<DemoTradingPanelProps> = ({
                       ? 'bg-bullish'
                       : 'bg-bearish'
                   )}
+                  disabled={placingTrade}
                   onClick={executeTrade}
                 >
-                  Confirm Trade
+                  {placingTrade ? (
+                    <span className="flex items-center gap-2">
+                      <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" className="opacity-25" />
+                        <path d="M4 12a8 8 0 018-8" stroke="currentColor" strokeWidth="4" className="opacity-75" />
+                      </svg>
+                      Processing...
+                    </span>
+                  ) : (
+                    'Confirm Trade'
+                  )}
                 </Button>
               </div>
             </DialogContent>

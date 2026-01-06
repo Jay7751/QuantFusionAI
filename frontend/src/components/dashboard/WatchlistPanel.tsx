@@ -7,6 +7,7 @@ import { watchlistAPI } from '@/services/api';
 import { motion } from 'framer-motion';
 import {
     Minus,
+    Loader2,
     Star,
     Trash2,
     TrendingDown,
@@ -36,6 +37,8 @@ const WatchlistPanel: React.FC<WatchlistPanelProps> = ({
   const [watchlist, setWatchlist] = useState<WatchlistItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
+  const [addingSelected, setAddingSelected] = useState(false);
+  const [removing, setRemoving] = useState<Record<string, boolean>>({});
 
   const fetchWatchlist = async () => {
     try {
@@ -56,22 +59,28 @@ const WatchlistPanel: React.FC<WatchlistPanelProps> = ({
   const handleAddSelected = async () => {
     if (!selectedStock) return;
     try {
+      setAddingSelected(true);
       await watchlistAPI.addStock(selectedStock.toUpperCase());
       fetchWatchlist();
       toast.success(`${selectedStock.toUpperCase()} added to watchlist`);
     } catch (error) {
       toast.error('Failed to add stock');
+    } finally {
+      setAddingSelected(false);
     }
   };
 
   const handleRemoveStock = async (e: React.MouseEvent, symbol: string) => {
     e.stopPropagation();
     try {
+      setRemoving((prev) => ({ ...prev, [symbol]: true }));
       await watchlistAPI.removeStock(symbol);
       fetchWatchlist();
       toast.success(`${symbol} removed from watchlist`);
     } catch (error) {
       toast.error('Failed to remove stock');
+    } finally {
+      setRemoving((prev) => ({ ...prev, [symbol]: false }));
     }
   };
 
@@ -121,9 +130,16 @@ const WatchlistPanel: React.FC<WatchlistPanelProps> = ({
               size="sm"
               className="gap-1 h-8"
               onClick={handleAddSelected}
-              disabled={!selectedStock}
+              disabled={!selectedStock || addingSelected}
             >
-              <span className="text-xs">{selectedStock ? `${selectedStock.split('.')[0]} +` : 'Select a symbol'}</span>
+              {addingSelected ? (
+                <span className="flex items-center gap-2 text-xs">
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                  Adding...
+                </span>
+              ) : (
+                <span className="text-xs">{selectedStock ? `${selectedStock.split('.')[0]} +` : 'Select a symbol'}</span>
+              )}
             </Button>
             )}
           </div>
@@ -201,8 +217,13 @@ const WatchlistPanel: React.FC<WatchlistPanelProps> = ({
                       size="icon"
                       className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
                       onClick={(e) => handleRemoveStock(e, item.symbol)}
+                      disabled={!!removing[item.symbol]}
                     >
-                      <Trash2 className="w-4 h-4 text-destructive" />
+                      {removing[item.symbol] ? (
+                        <Loader2 className="w-4 h-4 animate-spin text-destructive" />
+                      ) : (
+                        <Trash2 className="w-4 h-4 text-destructive" />
+                      )}
                     </Button>
                   </div>
                 </motion.div>

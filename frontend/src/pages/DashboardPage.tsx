@@ -4,13 +4,14 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   Brain,
+  Loader2,
   LucideIcon,
   RefreshCw,
   Search,
   Shield,
   TrendingUp,
 } from 'lucide-react';
-import React, { FormEvent, useState } from 'react';
+import React, { FormEvent, useCallback, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 
 import AISignalPanel from '@/components/dashboard/AISignalPanel';
@@ -46,6 +47,13 @@ const DashboardPage: React.FC = () => {
   const [selectedStock, setSelectedStock] =
     useState<string>('RELIANCE.NS');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  
+  const [portfolioStats, setPortfolioStats] = useState({
+    totalValue: 1000000,
+    todaysPnL: 0,
+    activeSignals: 0,
+    riskScore: 'Moderate'
+  });
 
   const {
     data: stock,
@@ -56,6 +64,31 @@ const DashboardPage: React.FC = () => {
     loading: boolean;
     error: string | null;
   } = useStockDetails(selectedStock);
+
+  const fetchPortfolioStats = useCallback(async () => {
+    try {
+      const res = await tradingAPI.getPortfolio();
+      console.log('Portfolio stats response', res.data);
+      if (res.data) {
+        setPortfolioStats({
+          totalValue: res.data.totalValue || 1000000,
+          todaysPnL: res.data.todaysPnL || 0,
+          activeSignals: res.data.activeSignals || 0,
+          riskScore: res.data.riskScore || 'Moderate'
+        });
+      }
+    } catch (e) {
+      console.error("Failed to fetch portfolio stats", e);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    fetchPortfolioStats();
+    
+    // Auto-refresh stats every 30 seconds
+    const interval = setInterval(fetchPortfolioStats, 30000);
+    return () => clearInterval(interval);
+  }, [fetchPortfolioStats]);
 
   const handleSearch = (e: FormEvent<HTMLFormElement>): void => {
     e.preventDefault();
@@ -72,28 +105,30 @@ const DashboardPage: React.FC = () => {
   const stats: StatItem[] = [
     {
       label: 'Portfolio Value',
-      value: '₹10,00,000',
-      change: '0%',
-      isPositive: true,
+      value: `₹${portfolioStats.totalValue.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`,
+      change: portfolioStats.todaysPnL !== 0 && (portfolioStats.totalValue - portfolioStats.todaysPnL) !== 0 
+        ? `${((portfolioStats.todaysPnL / (portfolioStats.totalValue - portfolioStats.todaysPnL)) * 100).toFixed(2)}%` 
+        : '0%',
+      isPositive: portfolioStats.todaysPnL >= 0,
       icon: TrendingUp,
     },
     {
       label: "Today's P&L",
-      value: '₹0',
-      change: '0%',
-      isPositive: true,
+      value: `₹${Math.abs(portfolioStats.todaysPnL).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`,
+      change: portfolioStats.todaysPnL >= 0 ? '+' : '-',
+      isPositive: portfolioStats.todaysPnL >= 0,
       icon: Activity,
     },
     {
       label: 'Active Signals',
-      value: '0',
-      sublabel: 'Waiting for signals',
+      value: portfolioStats.activeSignals.toString(),
+      sublabel: 'AI Opportunities',
       icon: Brain,
     },
     {
       label: 'Risk Score',
-      value: 'Moderate',
-      sublabel: 'VIX: 15.8',
+      value: portfolioStats.riskScore,
+      sublabel: 'Portfolio Health',
       icon: Shield,
     },
   ];
@@ -179,6 +214,7 @@ const DashboardPage: React.FC = () => {
           <DemoTradingPanel
             selectedStock={selectedStock}
             onSelectStock={setSelectedStock}
+            onTrade={fetchPortfolioStats}
           />
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -242,7 +278,11 @@ const DashboardPage: React.FC = () => {
 
         <div className="flex items-center gap-3">
           <form onSubmit={handleSearch} className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            {loading ? (
+              <Loader2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground animate-spin" />
+            ) : (
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            )}
             <Input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -254,9 +294,14 @@ const DashboardPage: React.FC = () => {
           <Button
             variant="outline"
             size="icon"
+            disabled={loading}
             onClick={() => setSelectedStock(selectedStock)}
           >
-            <RefreshCw className="w-4 h-4" />
+            {loading ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <RefreshCw className="w-4 h-4" />
+            )}
           </Button>
         </div>
       </div>

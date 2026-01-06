@@ -109,6 +109,48 @@
             "watchlist": [
                 "RELIANCE",
                 "TCS.NS"
+            ],
+            "portfolio": {
+                "cash": 992049.6000000001,
+                "positions": {
+                    "RELIANCE.NS": {
+                        "quantity": 3.0,
+                        "avgPrice": 1578.0999999999997
+                    },
+                    "TCS.NS": {
+                        "quantity": 1.0,
+                        "avgPrice": 3216.1
+                    }
+                }
+            },
+            "trades": [
+                {
+                    "id": "abc840ca-d810-48f8-91d5-29419419bfed",
+                    "symbol": "TCS.NS",
+                    "type": "buy",
+                    "quantity": 1.0,
+                    "price": 3216.1,
+                    "total": 3216.1,
+                    "timestamp": "2026-01-06T08:28:14.585265"
+                },
+                {
+                    "id": "b8b739a1-25c2-4339-9cef-225609848fb1",
+                    "symbol": "RELIANCE.NS",
+                    "type": "buy",
+                    "quantity": 2.0,
+                    "price": 1578.1,
+                    "total": 3156.2,
+                    "timestamp": "2026-01-06T08:07:40.492924"
+                },
+                {
+                    "id": "d0e6bc96-99fb-4c0c-b25a-2c22392111a5",
+                    "symbol": "RELIANCE.NS",
+                    "type": "buy",
+                    "quantity": 1.0,
+                    "price": 1578.1,
+                    "total": 1578.1,
+                    "timestamp": "2026-01-06T08:00:04.848760"
+                }
             ]
         },
         {
@@ -119,6 +161,34 @@
             "salt": "546666b44b33ae76a44747a8b6357506",
             "created_at": 1767609845,
             "watchlist": []
+        },
+        {
+            "id": "61471b74-02cc-4e07-8796-baae323ad05b",
+            "name": "sandhya",
+            "email": "sandhya@gmail.com",
+            "password_hash": "06b8d1b14004a9909f792f9dc52eb020bec3073133d6ef7ec1a5473a2ca1375a",
+            "salt": "729eaf38109e0d62af5988fc18deec8c",
+            "created_at": 1767632132,
+            "portfolio": {
+                "cash": 998421.9,
+                "positions": {
+                    "RELIANCE.NS": {
+                        "quantity": 1.0,
+                        "avgPrice": 1578.1
+                    }
+                }
+            },
+            "trades": [
+                {
+                    "id": "61c10014-f9d7-4b6f-b0d6-b1aad45831a3",
+                    "symbol": "RELIANCE.NS",
+                    "type": "buy",
+                    "quantity": 1.0,
+                    "price": 1578.1,
+                    "total": 1578.1,
+                    "timestamp": "2026-01-05T22:26:01.014794"
+                }
+            ]
         }
     ]
 }

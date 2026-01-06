@@ -576,8 +576,11 @@ def get_risk(symbol):
     except Exception as e:
         logger.error(f"Error getting risk: {e}")
         return jsonify({'error': str(e)}), 500
-@app.route('/api/trading/portfolio', methods=['GET'])
+@app.route('/api/trading/portfolio', methods=['GET', 'OPTIONS'])
 def get_trading_portfolio():
+    if request.method == 'OPTIONS':
+        return jsonify({}), 200
+
     try:
         # Auth check
         auth_header = request.headers.get('Authorization', '')
@@ -601,52 +604,83 @@ def get_trading_portfolio():
             return jsonify({'error': 'User not found'}), 404
 
         portfolio = user.get('portfolio', {'cash': 1000000, 'positions': {}})
-        positions = portfolio.get('positions', {})
+        raw_positions = portfolio.get('positions', {})
         cash = portfolio.get('cash', 1000000)
 
         total_value = cash
         todays_pnl = 0
         active_signals = 0
-        risk_score = "Low"
+        risk_score = "Moderate"
         
-        # Calculate portfolio metrics
-        symbols = list(positions.keys())
-        if symbols:
-            # Fetch data for all symbols
-            # We can use analyzer_service to get current data
-            for symbol, pos in positions.items():
-                qty = pos['quantity']
-                try:
-                    # Get fresh data
-                    analysis = analyzer_service.analyze_stock(symbol)
-                    if 'error' not in analysis:
-                        current_price = analysis['price']['current']
-                        change = analysis['price']['change'] # Daily change amount
-                        
-                        # Update total value
-                        total_value += (current_price * qty)
-                        
-                        # Update Today's P&L (Daily Change * Qty)
-                        todays_pnl += (change * qty)
-                        
-                        # Check signals
-                        signal = analysis['technical']['signal'].lower()
-                        if signal in ['buy', 'sell']:
-                            active_signals += 1
-                except Exception as e:
-                    logger.error(f"Error analyzing {symbol} for portfolio: {e}")
-                    # Fallback to stored avgPrice if fetch fails? 
-                    # No, that would mess up daily P&L. Just skip.
-                    pass
+        # Calculate portfolio metrics and transform positions to list
+        positions_list = []
+        
+        for symbol, pos in raw_positions.items():
+            qty = pos['quantity']
+            avg_price = pos.get('avgPrice', 0)
+            
+            try:
+                # Get fresh data
+                # optimization: if we have many stocks, this loop will be slow. 
+                # For demo it is fine.
+                analysis = analyzer_service.analyze_stock(symbol)
+                
+                current_price = 0
+                daily_change = 0
+                
+                if 'error' not in analysis:
+                    current_price = analysis['price']['current']
+                    daily_change = analysis['price']['change']
+                    
+                    # Update total value
+                    total_value += (current_price * qty)
+                    
+                    # Update Today's P&L (Daily Change * Qty)
+                    todays_pnl += (daily_change * qty)
+                    
+                    # Check signals
+                    if 'technical' in analysis and 'signal' in analysis['technical']:
+                         signal = analysis['technical']['signal'].lower()
+                         if signal in ['buy', 'sell']:
+                             active_signals += 1
+                else:
+                     # Fallback if analysis fails
+                     current_price = avg_price
+                
+                # Calculate position P&L
+                pos_value = current_price * qty
+                invested = avg_price * qty
+                pnl = pos_value - invested
+                pnl_percent = (pnl / invested * 100) if invested > 0 else 0
+                
+                positions_list.append({
+                    'symbol': symbol,
+                    'quantity': qty,
+                    'avgPrice': avg_price,
+                    'currentPrice': current_price,
+                    'pnl': pnl,
+                    'pnlPercent': pnl_percent,
+                    'value': pos_value
+                })
+                
+            except Exception as e:
+                logger.error(f"Error analyzing {symbol} for portfolio: {e}")
+                # Add with fallback data
+                positions_list.append({
+                    'symbol': symbol,
+                    'quantity': qty,
+                    'avgPrice': avg_price,
+                    'currentPrice': avg_price,
+                    'pnl': 0,
+                    'pnlPercent': 0,
+                    'value': avg_price * qty
+                })
 
         # Simple Risk Score Logic
-        # > 50% cash = Low
-        # > 20% in one stock = High
-        # otherwise Moderate
         portfolio_value_equity = total_value - cash
         if total_value > 0:
             equity_ratio = portfolio_value_equity / total_value
-            if equity_ratio < 0.5:
+            if equity_ratio < 0.2:
                 risk_score = "Low"
             elif equity_ratio > 0.8:
                 risk_score = "High"
@@ -655,7 +689,7 @@ def get_trading_portfolio():
 
         return jsonify({
             'cash': cash,
-            'positions': positions,
+            'positions': positions_list, # Now a list
             'totalValue': total_value,
             'todaysPnL': todays_pnl,
             'activeSignals': active_signals,
@@ -816,54 +850,6 @@ def trading_place_trade():
     except Exception as e:
         logger.error(f"Trade error: {e}")
         return jsonify({'error': str(e)}), 500
-
-@app.route('/api/trading/portfolio', methods=['GET', 'POST', 'OPTIONS'])
-def trading_portfolio():
-    if request.method == 'OPTIONS':
-        return jsonify({}), 200
-        
-    data = _read_db()
-    if not data.get('users'):
-        return jsonify({'positions': [], 'cash': 0}), 200
-        
-    user = data['users'][0]
-    
-    if 'portfolio' not in user:
-        user['portfolio'] = {'cash': 100000, 'positions': {}}
-        _write_db(data)
-        
-    portfolio = user['portfolio']
-    positions_data = []
-    
-    # Calculate current value and PnL
-    for symbol, pos in portfolio['positions'].items():
-        # Ideally fetch current price for each
-        # For speed, we might want to batch this or just use last known if cached
-        try:
-             # Using a lighter fetch if possible, or full analyze
-             # For demo speed, let's try to get price quickly
-             # In production, use a bulk quote endpoint
-             quote = analyzer_service.analyze_stock(symbol) # This might be slow for many positions
-             current_price = quote['price']['current'] if 'price' in quote else pos['avgPrice']
-        except:
-             current_price = pos['avgPrice']
-             
-        pnl = (current_price - pos['avgPrice']) * pos['quantity']
-        pnl_percent = (pnl / (pos['avgPrice'] * pos['quantity'])) * 100 if pos['avgPrice'] > 0 else 0
-        
-        positions_data.append({
-            'symbol': symbol,
-            'quantity': pos['quantity'],
-            'avgPrice': pos['avgPrice'],
-            'currentPrice': current_price,
-            'pnl': pnl,
-            'pnlPercent': pnl_percent
-        })
-        
-    return jsonify({
-        'cash': portfolio['cash'],
-        'positions': positions_data
-    })
 
 if __name__ == '__main__':
     print("🚀 QuantFusion Backend Running on http://localhost:5000")
