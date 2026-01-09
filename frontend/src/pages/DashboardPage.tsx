@@ -30,6 +30,8 @@ import { StockData } from '@/data/mockData';
 import { useStockDetails } from '@/hooks/useStockAnalysis';
 import { cn } from '@/lib/utils';
 import { tradingAPI } from '@/services/api';
+import { StockDataProvider } from '@/context/StockDataContext';
+import { calculateUnifiedRisk } from '@/lib/riskCalculations';
 
 
 /* ---------------- Types ---------------- */
@@ -94,11 +96,26 @@ const DashboardPage: React.FC = () => {
         // Count active signals (trades with open status)
         const activeSignals = trades.filter((t: any) => t.status === 'open').length;
         
+        // Calculate portfolio risk score based on current stock indicators
+        let riskScore = 'Moderate'; // Default
+        if (stock && stock.indicators) {
+          const riskMetrics = calculateUnifiedRisk({
+            rsi: stock.indicators.rsi || 50,
+            atr: stock.indicators.atr || 0,
+            price: stock.price || 1,
+            sma20: stock.indicators.sma20 || stock.price || 1,
+            sma50: stock.indicators.sma50 || stock.price || 1,
+            sma200: stock.indicators.sma200 || stock.price || 1,
+            vwap: stock.indicators.vwap,
+          });
+          riskScore = riskMetrics.riskLevel;
+        }
+        
         setPortfolioStats({
           totalValue: totalValue || 1000000,
           todaysPnL: todaysPnL || 0,
           activeSignals: activeSignals || 0,
-          riskScore: portfolio.riskScore || 'Moderate'
+          riskScore: riskScore,
         });
       }
     } catch (e) {
@@ -347,4 +364,15 @@ const DashboardPage: React.FC = () => {
   );
 };
 
-export default DashboardPage;
+// Wrap DashboardPage with StockDataProvider for consistent data access
+const DashboardPageWithProvider: React.FC = () => {
+  const [selectedStock, setSelectedStock] = useState<string>('RELIANCE.NS');
+  
+  return (
+    <StockDataProvider symbol={selectedStock} period="3mo">
+      <DashboardPage />
+    </StockDataProvider>
+  );
+};
+
+export default DashboardPageWithProvider;

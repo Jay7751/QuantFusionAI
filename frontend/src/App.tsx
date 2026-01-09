@@ -11,6 +11,7 @@ import DashboardLayout from "@/components/layout/DashboardLayout";
 import DashboardPage from "./pages/DashboardPage";
 import StatsPage from "./pages/StatsPage";
 import AlertsPage from "./pages/AlertsPage";
+import LearnPage from "./pages/LearnPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -45,6 +46,7 @@ const App = () => (
                 <Route path="watchlist" element={<DashboardPage />} />
                 <Route path="alerts" element={<AlertsPage />} />
                 <Route path="stats" element={<StatsPage />} />
+                <Route path="learn" element={<LearnPage />} />
               </Route>
 
               {/* Catch all */}

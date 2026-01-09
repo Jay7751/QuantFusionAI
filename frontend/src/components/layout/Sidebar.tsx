@@ -13,6 +13,7 @@ import {
   Star,
   Bell,
   GraduationCap,
+  BookOpen,
   LogOut,
   ChevronLeft,
   ChevronRight,
@@ -36,6 +37,7 @@ const navItems = [
   { icon: Star, label: 'Watchlist', path: '/dashboard/watchlist' },
   { icon: Bell, label: 'Alerts', path: '/dashboard/alerts' },
   { icon: GraduationCap, label: 'Stats', path: '/dashboard/stats' },
+  { icon: BookOpen, label: 'Learn', path: '/dashboard/learn' },
 ];
 
 

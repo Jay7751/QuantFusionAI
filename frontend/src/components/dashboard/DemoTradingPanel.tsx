@@ -85,11 +85,13 @@ const DemoTradingPanel: React.FC<DemoTradingPanelProps> = ({
   onSelectStock,
   onTrade,
 }) => {
-  const [balance, setBalance] = useState<number>(0);
+  const [freeCash, setFreeCash] = useState<number>(0);
   const [positions, setPositions] = useState<Position[]>([]);
   const [trades, setTrades] = useState<Trade[]>([]);
   const [pnlHistory, setPnlHistory] = useState<Array<{ date: string; pnl: number }>>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [backendTotalValue, setBackendTotalValue] = useState<number>(0);
+  const [backendTodaysPnL, setBackendTodaysPnL] = useState<number>(0);
 
   const [isTradeDialogOpen, setIsTradeDialogOpen] = useState(false);
   const [tradeType, setTradeType] = useState<'buy' | 'sell'>('buy');
@@ -104,16 +106,17 @@ const DemoTradingPanel: React.FC<DemoTradingPanelProps> = ({
         tradingAPI.getPortfolio(),
         tradingAPI.getTrades(),
       ]);
-      setBalance(portfolioRes.data.cash || 0);
+      setFreeCash(portfolioRes.data.cash || 0);
       setPositions(portfolioRes.data.positions || []);
       setTrades(tradesRes.data || []);
+      setBackendTotalValue(portfolioRes.data.totalValue || 0);
+      setBackendTodaysPnL(portfolioRes.data.todaysPnL || 0);
       
-      // Generate P&L history from trades
+      // Generate P&L history from positions (not from trades)
       const pnlByDate: Record<string, number> = {};
       tradesRes.data?.forEach((t: Trade) => {
         const date = new Date(t.timestamp).toLocaleDateString('en-IN', { weekday: 'short' });
-        const tradeValue = t.type === 'buy' ? -t.total : t.total;
-        pnlByDate[date] = (pnlByDate[date] || 0) + tradeValue;
+        pnlByDate[date] = (pnlByDate[date] || 0) + t.pnl || 0;
       });
       
       const history = Object.entries(pnlByDate)
@@ -145,12 +148,32 @@ const DemoTradingPanel: React.FC<DemoTradingPanelProps> = ({
     0
   );
   const totalCurrentValue = positions.reduce(
-    (sum, p) => sum + p.quantity * p.currentPrice,
+    (sum, p) => {
+      // Only count positions with valid current price (avoid treating 0 price as loss)
+      if (p.currentPrice <= 0) return sum;
+      return sum + p.quantity * p.currentPrice;
+    },
     0
   );
-  const totalPnL = totalCurrentValue - totalInvested;
+  // Only calculate invested amount for positions with valid current prices
+  const totalInvestedWithPrice = positions.reduce(
+    (sum, p) => {
+      if (p.currentPrice <= 0) return sum;
+      return sum + p.quantity * p.avgPrice;
+    },
+    0
+  );
+  const totalPnL = totalCurrentValue - totalInvestedWithPrice;
   const totalPnLPercent =
-    totalInvested > 0 ? (totalPnL / totalInvested) * 100 : 0;
+    totalInvestedWithPrice > 0 ? (totalPnL / totalInvestedWithPrice) * 100 : 0;
+  
+  // Use backend's totalValue and todaysPnL for display
+  const displayPortfolioValue = backendTotalValue > 0 ? backendTotalValue : freeCash + totalCurrentValue;
+  const displayTodaysPnL = backendTodaysPnL;
+  const displayTodaysPnLPercent = displayPortfolioValue > 0 ? (displayTodaysPnL / displayPortfolioValue) * 100 : 0;
+  
+  // Cash in stocks = amount originally invested in current holdings (all positions)
+  const cashInStocks = totalInvested;
 
   const tradeDistribution = positions.map((p) => ({
     name: p.symbol,
@@ -325,6 +348,45 @@ const DemoTradingPanel: React.FC<DemoTradingPanelProps> = ({
           </Dialog>
         </div>
 
+        {/* Portfolio Summary Cards */}
+        <div className="grid grid-cols-3 gap-4 mb-6">
+          {/* Total Portfolio Value */}
+          <div className="p-4 rounded-lg bg-primary/5 border border-primary/20">
+            <p className="text-xs text-muted-foreground mb-1">Portfolio Value</p>
+            <p className="text-lg font-bold">₹{displayPortfolioValue.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</p>
+          </div>
+
+          {/* Free Cash */}
+          <div className="p-4 rounded-lg bg-green-500/5 border border-green-500/20">
+            <p className="text-xs text-muted-foreground mb-1">Free Cash</p>
+            <p className="text-lg font-bold text-green-600">₹{freeCash.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</p>
+          </div>
+
+          {/* Cash in Stocks */}
+          <div className="p-4 rounded-lg bg-blue-500/5 border border-blue-500/20">
+            <p className="text-xs text-muted-foreground mb-1">Cash in Stocks</p>
+            <p className="text-lg font-bold text-blue-600">₹{cashInStocks.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</p>
+          </div>
+        </div>
+
+        {/* Profit/Loss Summary */}
+        <div className="p-4 rounded-lg bg-muted/30 mb-6">
+          <div className="flex justify-between items-center">
+            <div>
+              <p className="text-xs text-muted-foreground mb-1">Today's P&L</p>
+              <p className={cn('text-xl font-bold', displayTodaysPnL >= 0 ? 'text-bullish' : 'text-bearish')}>
+                {displayTodaysPnL >= 0 ? '+' : ''}₹{displayTodaysPnL.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+              </p>
+            </div>
+            <div className="text-right">
+              <p className={cn('text-lg font-semibold', displayTodaysPnLPercent >= 0 ? 'text-bullish' : 'text-bearish')}>
+                {displayTodaysPnLPercent >= 0 ? '+' : ''}{displayTodaysPnLPercent.toFixed(2)}%
+              </p>
+              <p className="text-xs text-muted-foreground">Daily Change</p>
+            </div>
+          </div>
+        </div>
+
         {/* Tabs */}
         <Tabs defaultValue="portfolio">
           <TabsList className="grid grid-cols-3">
@@ -344,36 +406,42 @@ const DemoTradingPanel: React.FC<DemoTradingPanelProps> = ({
 
           {/* Portfolio */}
           <TabsContent value="portfolio" className="space-y-4">
-            {positions.map((p) => (
-              <div
-                key={p.symbol}
-                className="p-3 rounded-lg bg-muted/30 flex justify-between cursor-pointer"
-                onClick={() => onSelectStock(p.symbol)}
-              >
-                <div>
-                  <p className="font-medium">{p.symbol}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {p.quantity} @ ₹{p.avgPrice.toFixed(2)}
-                  </p>
+            {positions.map((p) => {
+              // Only show P&L if we have a valid current price
+              const displayPnl = p.currentPrice > 0 ? p.pnl : 0;
+              const displayValue = p.currentPrice > 0 ? p.quantity * p.currentPrice : p.quantity * p.avgPrice;
+              
+              return (
+                <div
+                  key={p.symbol}
+                  className="p-3 rounded-lg bg-muted/30 flex justify-between cursor-pointer"
+                  onClick={() => onSelectStock(p.symbol)}
+                >
+                  <div>
+                    <p className="font-medium">{p.symbol}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {p.quantity} @ ₹{p.avgPrice.toFixed(2)}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p>
+                      ₹
+                      {displayValue.toLocaleString(
+                        'en-IN'
+                      )}
+                    </p>
+                    <p
+                      className={cn(
+                        displayPnl >= 0 ? 'text-bullish' : 'text-bearish'
+                      )}
+                    >
+                      {displayPnl >= 0 ? '+' : ''}
+                      ₹{displayPnl.toFixed(0)}
+                    </p>
+                  </div>
                 </div>
-                <div className="text-right">
-                  <p>
-                    ₹
-                    {(p.quantity * p.currentPrice).toLocaleString(
-                      'en-IN'
-                    )}
-                  </p>
-                  <p
-                    className={cn(
-                      p.pnl >= 0 ? 'text-bullish' : 'text-bearish'
-                    )}
-                  >
-                    {p.pnl >= 0 ? '+' : ''}
-                    ₹{p.pnl.toFixed(0)}
-                  </p>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </TabsContent>
 
           {/* History */}

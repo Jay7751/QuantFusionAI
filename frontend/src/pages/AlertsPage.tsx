@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ExternalLink, TrendingUp, TrendingDown, Clock, Search } from 'lucide-react';
 import { watchlistAPI, sentimentAPI } from '@/services/api';
 import { Input } from '@/components/ui/input';
+import { NewsList } from '@/components/news/NewsList';
+import { fetchFinancialNews, type FinancialNewsArticle } from '@/services/newsService';
 
 interface NewsArticle {
   title: string;
@@ -29,11 +30,60 @@ interface NewsData {
 
 const AlertsPage = () => {
   const [watchlist, setWatchlist] = useState<WatchlistItem[]>([]);
-  const [newsData, setNewsData] = useState<Map<string, NewsArticle[]>>(new Map());
+  const [allNews, setAllNews] = useState<FinancialNewsArticle[]>([]);
+  const [selectedNews, setSelectedNews] = useState<FinancialNewsArticle[]>([]);
+  const [selectedNewsLoading, setSelectedNewsLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+
+  const handleSymbolClick = useCallback(async (symbol: string, name?: string) => {
+    setSelectedSymbol(symbol);
+    setSelectedNewsLoading(true);
+    try {
+      console.log('Fetching news for symbol:', symbol);
+      
+      // Primary: Try backend sentiment API (works with NSE/BSE symbols)
+      try {
+        const sentimentRes = await sentimentAPI.getSentiment(symbol);
+        console.log('Sentiment API response:', sentimentRes?.data);
+        if (sentimentRes?.data?.recentNews && sentimentRes.data.recentNews.length > 0) {
+          const backendNews = sentimentRes.data.recentNews.map((article: any, idx: number) => ({
+            id: `${symbol}-${idx}`,
+            title: article.title || article.headline || '',
+            description: article.summary || article.text || '',
+            content: article.summary || article.text || '',
+            url: article.url || article.link || '',
+            source: article.source || article.publisher || 'Market Update',
+            publishedAt: article.publishedAt || article.published_at || new Date().toISOString(),
+            sentiment: article.sentiment,
+            sentimentScore: article.sentimentScore || article.sentiment_score || 0,
+            relevanceScore: article.relevanceScore || article.relevance_score || 75,
+            symbol: symbol,
+            category: 'market' as const,
+          }));
+          console.log('✓ Backend sentiment API news:', backendNews.length, 'articles');
+          setSelectedNews(backendNews);
+          return;
+        }
+      } catch (sentimentErr) {
+        console.warn('Sentiment API error:', sentimentErr);
+      }
+      
+      // Fallback: Try live APIs (AlphaVantage, NewsAPI, MarketAux)
+      console.log('Trying live APIs...');
+      const news = await fetchFinancialNews(symbol);
+      console.log('Live API news fetched:', news?.length || 0, 'articles');
+      setSelectedNews(news || []);
+      
+    } catch (e) {
+      console.error('Error fetching news for symbol:', e);
+      setSelectedNews([]);
+    } finally {
+      setSelectedNewsLoading(false);
+    }
+  }, []);
 
   const fetchData = useCallback(async () => {
     try {
@@ -45,30 +95,10 @@ const AlertsPage = () => {
       const items = watchlistRes?.data || [];
       setWatchlist(items);
 
-      // Fetch news for each stock in watchlist
-      const newsMap = new Map<string, NewsArticle[]>();
-
+      // Set first symbol as selected and fetch its news
       if (items.length > 0) {
-        const newsPromises = items.map((item: WatchlistItem) =>
-          sentimentAPI
-            .getNews(item.symbol)
-            .then((res) => {
-              const articles = res?.data?.articles || res?.data?.news || [];
-              newsMap.set(item.symbol, articles);
-            })
-            .catch(() => {
-              newsMap.set(item.symbol, []);
-            })
-        );
-
-        await Promise.all(newsPromises);
-      }
-
-      setNewsData(newsMap);
-
-      // Set first symbol as selected
-      if (items.length > 0) {
-        setSelectedSymbol(items[0].symbol);
+        const first = items[0];
+        handleSymbolClick(first.symbol, first.name);
       }
     } catch (err) {
       console.error('Error fetching data:', err);
@@ -76,7 +106,7 @@ const AlertsPage = () => {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [handleSymbolClick]);
 
   useEffect(() => {
     fetchData();
@@ -96,27 +126,9 @@ const AlertsPage = () => {
     item.symbol.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  const selectedNews = selectedSymbol ? newsData.get(selectedSymbol) || [] : [];
-
-  const getSentimentColor = (sentiment?: string) => {
-    if (!sentiment) return 'bg-gray-500/10 text-gray-700';
-    const lower = sentiment.toLowerCase();
-    if (lower.includes('positive') || lower.includes('bullish'))
-      return 'bg-green-500/10 text-green-700';
-    if (lower.includes('negative') || lower.includes('bearish'))
-      return 'bg-red-500/10 text-red-700';
-    return 'bg-yellow-500/10 text-yellow-700';
-  };
-
-  const getSentimentIcon = (sentiment?: string) => {
-    if (!sentiment) return null;
-    const lower = sentiment.toLowerCase();
-    if (lower.includes('positive') || lower.includes('bullish'))
-      return <TrendingUp className="h-4 w-4" />;
-    if (lower.includes('negative') || lower.includes('bearish'))
-      return <TrendingDown className="h-4 w-4" />;
-    return null;
-  };
+  // Filter news for selected symbol
+  // Use per-symbol fetched news when a symbol is selected, otherwise use global
+  const filteredNews = selectedSymbol ? selectedNews : allNews;
 
   return (
     <div className="space-y-6 p-6">
@@ -154,7 +166,7 @@ const AlertsPage = () => {
                   {filteredWatchlist.map((item) => (
                     <button
                       key={item.symbol}
-                      onClick={() => setSelectedSymbol(item.symbol)}
+                      onClick={() => handleSymbolClick(item.symbol, item.name)}
                       className={`w-full rounded-lg border p-3 text-left transition-colors ${
                         selectedSymbol === item.symbol
                           ? 'border-blue-500 bg-blue-500/10'
@@ -163,10 +175,8 @@ const AlertsPage = () => {
                     >
                       <p className="font-semibold">{item.symbol}</p>
                       <p className="text-sm text-muted-foreground">{item.name || 'Stock'}</p>
-                      {newsData.get(item.symbol) && newsData.get(item.symbol)!.length > 0 && (
-                        <Badge variant="secondary" className="mt-2">
-                          {newsData.get(item.symbol)!.length} news
-                        </Badge>
+                      {item.currentPrice && (
+                        <p className="mt-1 text-xs font-medium">${item.currentPrice.toFixed(2)}</p>
                       )}
                     </button>
                   ))}
@@ -187,86 +197,23 @@ const AlertsPage = () => {
                   <div>
                     <CardTitle>{selectedSymbol}</CardTitle>
                     <p className="mt-1 text-sm text-muted-foreground">
-                      {selectedNews.length} articles found
+                      Financial News & Market Updates
                     </p>
                   </div>
                 </div>
               </CardHeader>
-              <CardContent className="p-0">
-                {selectedNews.length > 0 ? (
-                  <div className="space-y-0 divide-y">
-                    {selectedNews.map((article, idx) => (
-                      <div key={idx} className="p-6 hover:bg-muted/50 transition-colors">
-                        <div className="space-y-3">
-                          {/* Article Title */}
-                          <div className="flex items-start justify-between gap-4">
-                            <div className="flex-1">
-                              <h3 className="font-semibold leading-tight text-foreground">
-                                {article.title}
-                              </h3>
-                              {article.description && (
-                                <p className="mt-2 text-sm text-muted-foreground line-clamp-2">
-                                  {article.description}
-                                </p>
-                              )}
-                            </div>
-                            {article.url && (
-                              <a
-                                href={article.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="shrink-0 text-blue-500 hover:text-blue-600"
-                              >
-                                <ExternalLink className="h-5 w-5" />
-                              </a>
-                            )}
-                          </div>
-
-                          {/* Article Metadata */}
-                          <div className="flex flex-wrap items-center gap-3">
-                            {article.source && (
-                              <Badge variant="outline" className="text-xs">
-                                {article.source}
-                              </Badge>
-                            )}
-
-                            {article.sentiment && (
-                              <Badge
-                                className={`text-xs ${getSentimentColor(article.sentiment)} flex items-center gap-1`}
-                              >
-                                {getSentimentIcon(article.sentiment)}
-                                {article.sentiment}
-                              </Badge>
-                            )}
-
-                            {article.relevance_score && (
-                              <Badge variant="secondary" className="text-xs">
-                                Relevance: {(article.relevance_score * 100).toFixed(0)}%
-                              </Badge>
-                            )}
-
-                            {article.published_at && (
-                              <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                                <Clock className="h-3 w-3" />
-                                {new Date(article.published_at).toLocaleDateString('en-IN', {
-                                  year: 'numeric',
-                                  month: 'short',
-                                  day: 'numeric',
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                })}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="flex h-64 items-center justify-center">
-                    <p className="text-muted-foreground">No news available for {selectedSymbol}</p>
+              <CardContent className="pt-6">
+                {selectedNewsLoading && (
+                  <div className="text-sm text-muted-foreground text-center py-8">
+                    Fetching latest news for {selectedSymbol}...
                   </div>
                 )}
+                <NewsList
+                  articles={filteredNews}
+                  symbol={selectedSymbol}
+                  isLoading={selectedNewsLoading}
+                  maxItems={15}
+                />
               </CardContent>
             </Card>
           ) : (
